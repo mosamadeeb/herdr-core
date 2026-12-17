@@ -139,7 +139,7 @@ pub(crate) fn run_resume(argv: &[String], cwd: &str) -> io::Result<i32> {
             return None;
         }
         let path = CString::new(path.as_os_str().as_bytes()).ok()?;
-        (unsafe { libc::faccessat(libc::AT_FDCWD, path.as_ptr(), libc::X_OK, libc::AT_EACCESS) } == 0).then_some(path)
+        (unsafe { libc::faccessat(libc::AT_FDCWD, path.as_ptr(), libc::X_OK, 0x200 /* AT_EACCESS: not in the libc crate for Android */) } == 0).then_some(path)
     }
     let name = Path::new(&argv[0]);
     let path = if name.is_absolute() {
