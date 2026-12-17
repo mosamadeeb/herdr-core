@@ -56,8 +56,17 @@ fn main() {
     // Building for another target than this machine (the static musl Linux
     // release), or for Windows (its libc must be named): Zig must build for it too.
     if target != host || windows {
-        build.arg(format!("-Dtarget={}", zig_target(&target)));
+        let android = target.ends_with("-linux-android");
+        let api = std::env::var("GHOSTTY_ANDROID_API").unwrap_or_else(|_| "28".into());
+        build.arg(format!("-Dtarget={}{}", zig_target(&target), if android { format!(".{api}") } else { String::new() }));
+        if android {
+            // Ghostty's pkg/android-ndk reads this one.
+            let ndk = ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT"].into_iter().find_map(|v| std::env::var_os(v)).expect("building for Android needs ANDROID_NDK_HOME");
+            build.env("ANDROID_NDK_HOME", ndk);
+        }
     }
+    println!("cargo:rerun-if-env-changed=GHOSTTY_ANDROID_API");
+    println!("cargo:rerun-if-env-changed=ANDROID_NDK_HOME");
     let status = build
         .arg("--prefix")
         .arg(out.join("zig-out"))
@@ -82,7 +91,9 @@ fn main() {
 /// `x86_64-pc-windows-msvc` -> `x86_64-windows-msvc`.
 fn zig_target(triple: &str) -> String {
     let arch = triple.split('-').next().unwrap_or("native");
-    let os = if triple.contains("apple") {
+    let os = if triple.ends_with("-linux-android") {
+        return format!("{arch}-linux-android");
+    } else if triple.contains("apple") {
         "macos"
     } else if triple.contains("windows") {
         "windows"
