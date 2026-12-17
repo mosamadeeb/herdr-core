@@ -13,7 +13,7 @@ its own, which an app on the phone reaches over SSH to `127.0.0.1` (Termux's `ss
 ## Route 1: cross-compile with the Android NDK (used, works)
 
 `sh build.sh` (see its header for the environment). The result is a bionic PIE `aarch64-linux-android` binary of
-about 28 MB. The changes it needs are the commits on branch `ws/termux`:
+about 23.5 MB (thin LTO; 28.5 MB without LTO). The changes it needs are the commits on branch `ws/termux`:
 
 1. `ghostty-vt`: libghostty-vt is built by Zig for `aarch64-linux-android.<api>`, with the NDK found through
    `ANDROID_NDK_HOME` (Ghostty's `pkg/android-ndk`). API 28 is the lowest Zig's runtime links at.

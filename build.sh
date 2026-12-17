@@ -20,8 +20,9 @@ if [ ! -f vendor/ghostty/build.zig ]; then
   linked=1
 fi
 trap '[ "$linked" = 1 ] && rm -f vendor/ghostty && mkdir -p vendor/ghostty' EXIT
-# No LTO: a one-target build for a phone does not need the release profile's fat LTO (a few minutes, not tens).
-CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO:-off} CARGO_PROFILE_RELEASE_CODEGEN_UNITS=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-16} \
+# Thin LTO and one code unit: 23.5 MB (8.8 MB gzipped) in about 2 minutes on a laptop, against 28.5 MB without LTO
+# and the release profile's fat LTO, which is slower for a smaller gain on a phone-only build.
+CARGO_PROFILE_RELEASE_LTO=${CARGO_PROFILE_RELEASE_LTO:-thin} CARGO_PROFILE_RELEASE_CODEGEN_UNITS=${CARGO_PROFILE_RELEASE_CODEGEN_UNITS:-1} \
 GHOSTTY_ANDROID_API=$api \
   cargo ndk -t arm64-v8a -P "$api" build --release -p herdr-core
 ls -l target/aarch64-linux-android/release/herdr-core
