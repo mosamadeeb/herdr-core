@@ -235,7 +235,7 @@ mod tests {
     #[test]
     #[cfg(any(target_os = "linux", target_os = "android"))]
     fn a_fresh_token_finds_its_own_in_a_shifted_time_namespace() {
-        let me = std::env::current_exe().unwrap();
+        let me = crate::platform::current_exe().unwrap();
         let test = "sweep::tests::a_fresh_token_finds_its_own";
         let inside = std::process::Command::new("unshare")
             .args(["-UrTf", "--monotonic", "1000000000", "--boottime", "0"])

@@ -13,7 +13,7 @@ static EXE: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new()
 /// Remembers our binary's path at startup. After an update swaps the file,
 /// asking the OS again would name the deleted old binary.
 pub fn remember_exe() {
-    if let Ok(exe) = std::env::current_exe() {
+    if let Ok(exe) = crate::platform::current_exe() {
         let _ = EXE.set(exe);
     }
     build_id();
@@ -22,7 +22,7 @@ pub fn remember_exe() {
 /// The package manager this hc came from, or "system package manager" as a
 /// compatibility marker when its folder isn't writable. None for a replaceable install.
 pub fn installed_by() -> Option<&'static str> {
-    let exe = EXE.get().cloned().or_else(|| std::env::current_exe().ok())?;
+    let exe = EXE.get().cloned().or_else(|| crate::platform::current_exe().ok())?;
     installed_by_path(&exe)
 }
 
@@ -59,7 +59,7 @@ pub fn build_id() -> String {
             if let Some(id) = running_build_id() {
                 return format!("elf:{id}");
             }
-            let exe = EXE.get().cloned().or_else(|| std::env::current_exe().ok());
+            let exe = EXE.get().cloned().or_else(|| crate::platform::current_exe().ok());
             exe.and_then(|e| std::fs::metadata(e).ok()).map(|m| platform::file_identity(&m)).unwrap_or_default()
         })
         .clone()

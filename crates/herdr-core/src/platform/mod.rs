@@ -39,7 +39,7 @@ pub(crate) fn resume_env(key: &std::ffi::OsStr) -> bool {
 }
 
 pub(crate) fn resume_executable() -> std::io::Result<std::path::PathBuf> {
-    let exe = std::env::current_exe()?;
+    let exe = current_exe()?;
     if exe.is_file() {
         return Ok(exe);
     }
@@ -73,6 +73,28 @@ const SESSION_PATHS: &[&str] = &[
     "HC_SESSION",
     "HC_SOCKET",
 ];
+
+/// This program's path. On Android every program is started through the system linker, so `/proc/self/exe` names
+/// `linker64`, not us (running `linker64 serve` fails): then the path comes from argv[0], looked up on PATH when it
+/// has no directory.
+pub fn current_exe() -> std::io::Result<std::path::PathBuf> {
+    let exe = std::env::current_exe()?;
+    #[cfg(target_os = "android")]
+    if exe.file_name().is_some_and(|n| n == "linker64" || n == "linker") {
+        use std::path::PathBuf;
+        if let Some(arg0) = std::env::args_os().next().map(PathBuf::from) {
+            let found = if arg0.components().count() > 1 {
+                std::fs::canonicalize(&arg0).ok()
+            } else {
+                std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(&arg0)).find(|p| p.is_file()))
+            };
+            if let Some(found) = found {
+                return Ok(found);
+            }
+        }
+    }
+    Ok(exe)
+}
 
 pub(crate) const LOGIN_CAPTURE: &str = "HC_LOGIN_CAPTURE";
 

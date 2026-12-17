@@ -79,7 +79,7 @@ pub(super) fn update(paths: &Paths, from: &std::path::Path, force: bool) -> Resu
     let source = crate::platform::update_source(from);
     let from = source.as_path();
     let refused = |why: String, hint: &str| RpcError::new("refused", why, hint);
-    let exe = std::env::current_exe().and_then(|e| e.canonicalize()).map_err(|e| RpcError::internal(e.to_string()))?;
+    let exe = crate::platform::current_exe().and_then(|e| e.canonicalize()).map_err(|e| RpcError::internal(e.to_string()))?;
     let from_canon = from.canonicalize().ok();
     let (dest, dest_version) = if from_canon.as_deref() == Some(exe.as_path()) {
         let (path, version) = find_installed_other_than(paths, &exe).ok_or_else(|| {
