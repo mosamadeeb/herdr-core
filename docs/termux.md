@@ -33,5 +33,7 @@ packages plus a Zig 0.16 for libghostty-vt, which Termux does not package. Cross
 ## Running it
 
 The core wants a runtime dir and a state dir it can write; over SSH from the app these are given in the machine's
-environment (`XDG_RUNTIME_DIR=$PREFIX/tmp/hc-run`, `HOME`, `TMPDIR`, `SHELL`), and `LD_PRELOAD` emptied so Termux's
-exec shim stays out of the core.
+environment (`XDG_RUNTIME_DIR=$PREFIX/tmp/hc-run`, `HOME`, `TMPDIR`, `SHELL`), and `LD_PRELOAD` set to the empty string.
+Termux's sshd sessions preload its exec shim (`libtermux-exec-ld-preload.so`); with it the core and its terminal
+holder disagree about which build they are ("no holder: holder build ... is not current") and `hc run` fails.
+An empty `LD_PRELOAD` avoids it. Tested: start, `hc run --bg bash`, `hc ls`, `hc read` over SSH from outside the phone.
