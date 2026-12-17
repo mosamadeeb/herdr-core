@@ -38,6 +38,20 @@ const SYSTEM_PATH: &str = if cfg!(target_os = "macos") {
     "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 };
 
+/// The PATH a core starts its login shell with. On Android (Termux) there is no /usr/bin: the programs live under
+/// `$PREFIX` (Termux sets it) with the system's own in /system/bin.
+fn system_path() -> OsString {
+    #[cfg(target_os = "android")]
+    {
+        let prefix = std::env::var_os("PREFIX").unwrap_or_else(|| "/data/data/com.termux/files/usr".into());
+        let mut path = OsString::from(prefix);
+        path.push("/bin:/system/bin");
+        return path;
+    }
+    #[cfg(not(target_os = "android"))]
+    SYSTEM_PATH.into()
+}
+
 type Environment = BTreeMap<OsString, OsString>;
 
 pub(super) fn environment(exe: &OsStr, state: &Path, implicit: bool) -> Option<Environment> {
@@ -89,7 +103,7 @@ pub(super) fn environment(exe: &OsStr, state: &Path, implicit: bool) -> Option<E
             clean.entry("LOGNAME".into()).or_insert(name);
             clean.entry("SHELL".into()).or_insert(shell);
         }
-        clean.insert("PATH".into(), SYSTEM_PATH.into());
+        clean.insert("PATH".into(), system_path());
         clean.insert("TMPDIR".into(), platform_temp());
         clean
     } else {
@@ -137,12 +151,13 @@ pub(super) fn environment(exe: &OsStr, state: &Path, implicit: bool) -> Option<E
         vars.remove(OsStr::new("LANG"));
     }
     if implicit {
+        let fallback = system_path();
         let mut path: Vec<_> =
-            std::env::split_paths(vars.get(OsStr::new("PATH")).map_or(OsStr::new(SYSTEM_PATH), OsString::as_os_str))
+            std::env::split_paths(vars.get(OsStr::new("PATH")).map_or(fallback.as_os_str(), OsString::as_os_str))
                 .filter(|dir| !dir.as_os_str().is_empty())
                 .collect();
         if path.is_empty() {
-            path.extend(std::env::split_paths(SYSTEM_PATH));
+            path.extend(std::env::split_paths(&fallback));
         }
         if let Some(caller_path) = caller.get(OsStr::new("PATH")) {
             for directory in std::env::split_paths(caller_path).filter(|dir| !dir.as_os_str().is_empty()) {
@@ -175,6 +190,12 @@ fn platform_temp() -> OsString {
             return OsString::from_vec(path[..size - 1].to_vec());
         }
     }
+    #[cfg(target_os = "android")]
+    {
+        // No /tmp on Android: Termux has $PREFIX/tmp (and sets TMPDIR to it).
+        return std::env::var_os("TMPDIR").unwrap_or_else(|| "/data/local/tmp".into());
+    }
+    #[cfg(not(target_os = "android"))]
     "/tmp".into()
 }
 
