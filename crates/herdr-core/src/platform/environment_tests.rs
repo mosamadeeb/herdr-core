@@ -37,11 +37,11 @@ fn a_restart_restores_settings_without_reusing_paths_or_lifecycle_marks() {
     for key in ["HC_CALLER_ONLY", "HC_SCOPE", "HC_LAUNCHD_DIRECT", "HC_LAUNCHD_DETACH"] {
         assert!(!env.contains_key(std::ffi::OsStr::new(key)), "{key}");
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     assert_eq!(env.get(std::ffi::OsStr::new("INVOCATION_ID")), Some(&std::ffi::OsString::from("new-service")));
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 #[test]
 fn a_fresh_ssh_environment_uses_normal_service_filtering_but_direct_keeps_its_session() {
     use std::ffi::OsStr;

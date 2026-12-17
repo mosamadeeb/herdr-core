@@ -55,7 +55,7 @@ pub fn build_id() -> String {
     static BUILD: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     BUILD
         .get_or_init(|| {
-            #[cfg(target_os = "linux")]
+            #[cfg(any(target_os = "linux", target_os = "android"))]
             if let Some(id) = running_build_id() {
                 return format!("elf:{id}");
             }
@@ -172,7 +172,7 @@ fn listening_elsewhere(paths: &Paths) -> Option<RpcError> {
     ))
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn running_build_id() -> Option<String> {
     use std::io::Read;
     let mut head = Vec::new();
@@ -181,7 +181,7 @@ fn running_build_id() -> Option<String> {
 }
 
 /// The GNU build-id note of a 64-bit little-endian ELF, from its first bytes.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn elf_build_id(elf: &[u8]) -> Option<String> {
     let int = |at: usize, len: usize| {
         let bytes = elf.get(at..at.checked_add(len)?)?;
@@ -211,7 +211,7 @@ fn elf_build_id(elf: &[u8]) -> Option<String> {
     })
 }
 
-#[cfg(all(test, target_os = "linux"))]
+#[cfg(all(test, any(target_os = "linux", target_os = "android")))]
 #[test]
 fn the_build_is_named_by_the_linkers_build_id() {
     let elf = std::fs::read("/proc/self/exe").unwrap();
@@ -250,7 +250,7 @@ pub(crate) fn spawn_service(mut cmd: Command, log: &std::path::Path, clean: bool
         .env_remove(crate::resume::TOKEN)
         .env_remove(platform::LOGIN_CAPTURE)
         .env(crate::sweep::RUNTIME, "1");
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     if let Some(started) = platform::systemd::spawn(&cmd, log, clean) {
         return started;
     }

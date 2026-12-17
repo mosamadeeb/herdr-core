@@ -43,7 +43,7 @@ pub(crate) fn resume_executable() -> std::io::Result<std::path::PathBuf> {
     if exe.is_file() {
         return Ok(exe);
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         use std::os::unix::ffi::OsStrExt;
         if let Some(path) = exe.as_os_str().as_bytes().strip_suffix(b" (deleted)") {
@@ -56,7 +56,7 @@ pub(crate) fn resume_executable() -> std::io::Result<std::path::PathBuf> {
     Err(std::io::ErrorKind::NotFound.into())
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub mod systemd;
 #[cfg(unix)]
 mod unix_login;
@@ -197,11 +197,11 @@ mod macos_shutdown;
 /// Whether this core's systemd user manager stays alive after the last logout,
 /// and the account an administrator can enable lingering for.
 pub fn logout_linger() -> (Option<bool>, Option<String>) {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         systemd::logout_linger()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
     {
         (None, None)
     }
@@ -209,7 +209,7 @@ pub fn logout_linger() -> (Option<bool>, Option<String>) {
 
 /// Refresh logout survival away from request handling.
 pub fn start_logout_linger() {
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     systemd::start_logout_linger();
 }
 
@@ -431,19 +431,19 @@ pub(crate) fn restored_environment(
     let current: std::collections::BTreeMap<_, _> = current.into_iter().collect();
     #[allow(unused_mut)]
     let mut saved: Vec<_> = saved.into_iter().collect();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     let service = fresh
         && current.contains_key(OsStr::new("INVOCATION_ID"))
         && current.get(OsStr::new("XDG_RUNTIME_DIR")).is_some_and(|dir| dir == systemd::runtime_dir().as_os_str());
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     let ssh = service && saved.iter().any(|(k, _)| SSH_LOGIN.iter().any(|name| k == name));
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     if service {
         let utf8 =
             saved.into_iter().filter_map(|(k, v)| Some((k.into_string().ok()?, v.into_string().ok()?))).collect();
         saved = systemd::service_env(utf8).into_iter().map(|(k, v)| (k.into(), v.into())).collect();
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
     let _ = fresh;
     #[cfg(target_os = "macos")]
     // A logged-out login leaves its agent socket on disk with nobody listening.
@@ -457,7 +457,7 @@ pub(crate) fn restored_environment(
     let local = |key: &OsStr| {
         #[allow(unused_mut)]
         let mut keep = SESSION_PATHS.iter().any(|name| named(key, name));
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         {
             keep |= systemd::SERVICE.iter().any(|name| named(key, name));
             keep |= ssh && systemd::SESSION.iter().any(|name| named(key, name));
@@ -502,7 +502,7 @@ pub(crate) fn restored_environment(
 pub async fn program_env() -> std::collections::BTreeMap<String, String> {
     #[allow(unused_mut)]
     let mut env: std::collections::BTreeMap<String, String> = utf8_vars().collect();
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     {
         env.retain(|k, _| !systemd::SERVICE.contains(&k.as_str()));
         if let Ok(Some(manager)) = tokio::task::spawn_blocking(systemd::manager_env).await {

@@ -38,7 +38,7 @@ fn now() -> u64 {
 /// Linux, in clock ticks: a process's start is kept on the boot clock
 /// (monotonic before 5.3), and a time namespace can shift the two apart, so
 /// the lower of them.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn now() -> u64 {
     let ns = |clock| {
         let mut t: libc::timespec = unsafe { std::mem::zeroed() };
@@ -139,7 +139,7 @@ pub fn members(tokens: &[String]) -> Vec<i32> {
 
 /// Every live process as (pid, parent pid, start on `now()`'s clock or
 /// later, `u64::MAX` when unknown); zombies left out.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn processes() -> Vec<(i32, i32, u64)> {
     let stat = |pid: i32| -> Option<(i32, i32, u64)> {
         let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
@@ -154,7 +154,7 @@ fn processes() -> Vec<(i32, i32, u64)> {
 }
 
 /// NUL-separated `KEY=value` entries; a zombie has none.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn environ(pid: i32) -> Option<Vec<u8>> {
     std::fs::read(format!("/proc/{pid}/environ")).ok().filter(|env| !env.is_empty())
 }
@@ -233,7 +233,7 @@ mod tests {
 
     /// Linux: the same inside a time namespace whose clocks are shifted apart.
     #[test]
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     fn a_fresh_token_finds_its_own_in_a_shifted_time_namespace() {
         let me = std::env::current_exe().unwrap();
         let test = "sweep::tests::a_fresh_token_finds_its_own";

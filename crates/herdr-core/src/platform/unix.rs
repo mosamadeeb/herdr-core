@@ -386,7 +386,7 @@ fn display_is_live(display: &str, sockets: &Path) -> bool {
     if socket_is_live(&path, false) {
         return true;
     }
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     if socket_is_live(&path, true) {
         return true;
     }
@@ -430,14 +430,14 @@ fn socket_is_live(path: &Path, abstract_socket: bool) -> bool {
         address.sun_len = length as u8;
     }
     let socket_type = libc::SOCK_STREAM;
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     let socket_type = socket_type | libc::SOCK_CLOEXEC;
     let fd = unsafe { libc::socket(libc::AF_UNIX, socket_type, 0) };
     if fd < 0 {
         return true;
     }
     let fd = unsafe { OwnedFd::from_raw_fd(fd) };
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
     if unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) } < 0 {
         return true;
     }
@@ -489,7 +489,7 @@ mod tests {
         drop(listener);
         assert_socket_gone(|| display_is_live(":1", &sockets));
         // macOS answers a connect to a regular file with an errno we treat as uncertain.
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         {
             std::fs::write(sockets.join("X2"), "").unwrap();
             assert!(!display_is_live(":2", &sockets));
@@ -497,7 +497,7 @@ mod tests {
         std::fs::remove_dir_all(&sockets).unwrap();
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     #[test]
     fn an_abstract_x_socket_needs_no_filesystem_entry() {
         use std::os::linux::net::SocketAddrExt;
@@ -515,7 +515,7 @@ mod tests {
         std::fs::remove_dir_all(&sockets).unwrap();
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "android"))]
     #[test]
     fn a_full_listener_backlog_does_not_block_or_remove_a_display() {
         let runtime = dir("full-backlog");
@@ -587,7 +587,7 @@ mod tests {
         assert!(wayland_is_live("wayland-0", None));
         drop(listener);
         assert_socket_gone(|| wayland_is_live("wayland-0", Some(&runtime)));
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         {
             std::fs::write(runtime.join("regular-file"), "").unwrap();
             assert!(!wayland_is_live("regular-file", Some(&runtime)));

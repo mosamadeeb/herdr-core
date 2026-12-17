@@ -43,7 +43,7 @@ type Environment = BTreeMap<OsString, OsString>;
 pub(super) fn environment(exe: &OsStr, state: &Path, implicit: bool) -> Option<Environment> {
     let caller: Environment = std::env::vars_os().collect();
     let ssh = super::SSH_LOGIN.iter().any(|key| caller.contains_key(OsStr::new(key)));
-    if !implicit && (!cfg!(target_os = "linux") || !ssh || caller.contains_key(OsStr::new(crate::sweep::RUNTIME))) {
+    if !implicit && (!cfg!(any(target_os = "linux", target_os = "android")) || !ssh || caller.contains_key(OsStr::new(crate::sweep::RUNTIME))) {
         return None;
     }
 
@@ -69,9 +69,9 @@ pub(super) fn environment(exe: &OsStr, state: &Path, implicit: bool) -> Option<E
         );
         copy_inputs(&caller, &mut clean, super::CORE_INPUTS);
         copy_inputs(&caller, &mut clean, super::SSH_LOGIN);
-        #[cfg(target_os = "linux")]
+        #[cfg(any(target_os = "linux", target_os = "android"))]
         copy_inputs(&caller, &mut clean, super::systemd::SESSION);
-        #[cfg(not(target_os = "linux"))]
+        #[cfg(not(any(target_os = "linux", target_os = "android")))]
         copy_inputs(
             &caller,
             &mut clean,

@@ -20,7 +20,7 @@ pub struct Foreground {
 }
 
 /// The facts about `pid`, if it is still there to read.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn about(pid: i32, reported_cwd: impl FnOnce() -> Option<String>) -> Option<Foreground> {
     let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?.trim_end().to_string();
     let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
@@ -106,12 +106,12 @@ fn about(pid: i32, _reported_cwd: impl FnOnce() -> Option<String>) -> Option<For
     Some(Foreground { pid, name, argv, cwd })
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 pub(crate) fn process_cwd(pid: i32) -> Option<String> {
     read_process_cwd(pid).ok()
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "android"))]
 fn read_process_cwd(pid: i32) -> std::io::Result<String> {
     std::fs::read_link(format!("/proc/{pid}/cwd")).map(|path| path.display().to_string())
 }
