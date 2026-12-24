@@ -1,9 +1,11 @@
 //! Private, per-PTY program resume state. A report is never a launch by itself.
 mod launch;
 mod protocol;
+mod wrapper;
 
 pub(crate) use launch::{helper, remove_launch};
 use protocol::Stream;
+use wrapper::Inside;
 
 use crate::platform::{self, ProcessState};
 use crate::runtime::{Core, State};
@@ -71,7 +73,11 @@ struct Record {
     reported_cwd: Option<String>,
     owner_cwd: Option<String>,
     gone_since: Option<u64>,
+    #[serde(default)]
+    inside: Inside,
 }
+
+type Owner = (Identity, Vec<Identity>, Option<String>, Inside);
 
 impl Resume {
     pub(crate) fn new(state: &std::path::Path) -> Option<Self> {
@@ -106,7 +112,7 @@ impl Resume {
         self.stream = Stream::at(raw_offset);
     }
 
-    fn owner(&self, pid: u32) -> Option<(Identity, Vec<Identity>, Option<String>)> {
+    fn owner(&self, pid: u32) -> Option<Owner> {
         let root = self.root?;
         let ProcessState::Alive(owner) = platform::resume_process(pid) else { return None };
         if owner.user != self.user {
@@ -128,7 +134,8 @@ impl Resume {
             p = &parent;
         }
         let cwd = crate::foreground::process_cwd(pid as i32);
-        Some((owner.identity, ancestors, cwd))
+        let inside = wrapper::around(owner.identity, &ancestors);
+        Some((owner.identity, ancestors, cwd, inside))
     }
 
     fn apply(
@@ -136,7 +143,7 @@ impl Resume {
         offset: u64,
         report: protocol::Report,
         now: u64,
-        find_owner: impl FnOnce(&Self, u32) -> Option<(Identity, Vec<Identity>, Option<String>)>,
+        find_owner: impl FnOnce(&Self, u32) -> Option<Owner>,
     ) -> bool {
         let len = self.words.len();
         self.words.retain(|_, word| word.record.is_some() || now.saturating_sub(word.time) <= 60);
@@ -148,13 +155,14 @@ impl Resume {
         let clear = matches!(report.action, Some(protocol::Action::Clear));
         let record = match report.action {
             Some(protocol::Action::Set { argv, cwd }) => {
-                find_owner(self, report.pid).map(|(owner, ancestors, owner_cwd)| Record {
+                find_owner(self, report.pid).map(|(owner, ancestors, owner_cwd, inside)| Record {
                     owner,
                     ancestors,
                     argv,
                     reported_cwd: cwd,
                     owner_cwd,
                     gone_since: None,
+                    inside,
                 })
             }
             _ => None,
@@ -308,7 +316,9 @@ mod tests {
 
     fn set(state: &mut Resume, offset: u64, time: u64, owner: Identity, ancestors: &[Identity]) -> bool {
         let action = Some(Action::Set { argv: vec!["private-command".into()], cwd: None });
-        state.apply(offset, Report { pid: owner.pid, time, action }, 60, |_, _| Some((owner, ancestors.to_vec(), None)))
+        state.apply(offset, Report { pid: owner.pid, time, action }, 60, |_, _| {
+            Some((owner, ancestors.to_vec(), None, Inside::Nothing))
+        })
     }
 
     #[test]

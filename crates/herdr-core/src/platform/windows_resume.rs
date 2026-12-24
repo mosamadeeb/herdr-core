@@ -149,6 +149,10 @@ fn quoted(path: &Path) -> Option<String> {
     Some(value)
 }
 
+pub(crate) fn sandboxed(_pid: u32) -> bool {
+    false
+}
+
 pub(crate) fn resume_shell(shell: &[String], helper: &Path, file: &Path, first: bool) -> Option<Vec<String>> {
     let exe = shell.first()?;
     let name = Path::new(exe).file_stem()?.to_str()?;

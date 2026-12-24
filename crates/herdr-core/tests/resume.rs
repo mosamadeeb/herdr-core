@@ -299,6 +299,63 @@ fn shell_profiles_supply_path_and_the_helper_restores_cwd_and_exact_arguments() 
 }
 
 #[test]
+fn a_program_in_a_sandbox_wrapper_comes_back_in_the_same_wrapper_or_not_at_all() {
+    if !can_resume() {
+        return;
+    }
+    // Stays as the parent, as `nono run` does; writes down its folder and its own command line.
+    let nono = "#!/bin/sh\n{ pwd -P; printf '%s\\n' \"$@\"; } >> \"$RESUME_PROOF.nono\"\nwhile [ \"$1\" != -- ] && [ \"$1\" != open ]; do shift; done\nshift\n\"$@\"\n";
+    std::thread::scope(|scope| {
+        for (end, comes_back) in [("--", true), ("open", false)] {
+            scope.spawn(move || {
+                let f = Fixture::new(bash());
+                let s = &f.session;
+                let (wrapper, granted) = (s.root.join("bin/nono"), s.root.join("granted"));
+                fs::write(&wrapper, nono).unwrap();
+                fs::set_permissions(&wrapper, fs::Permissions::from_mode(0o700)).unwrap();
+                fs::create_dir(&granted).unwrap();
+                s.json(&["server", "start"]);
+                let line = format!(
+                    "cd '{}'; nono run --profile work {end} '{}' normal; exec /bin/sh -i",
+                    granted.display(),
+                    f.reporter.display()
+                );
+                let t = run(s, &["--keep", "--cwd", s.root.to_str().unwrap(), "--", "/bin/bash", "-lc", &line]);
+                wait_until("saved command", || text(s, &t).contains("REPORT_WRITTEN") && f.has_word(&t));
+                f.holder_loss(&t);
+                if !comes_back {
+                    f.verify_shell(&t);
+                    assert!(!s.root.join("resumed").exists());
+                    return;
+                }
+                wait_until("resumed program rearmed", || text(s, &t).contains("RESUME_REARMED"));
+                let proof = fs::read_to_string(s.root.join("resumed.nono")).unwrap();
+                let granted = fs::canonicalize(granted).unwrap();
+                let second =
+                    proof.split(&format!("{}\n", granted.display())).nth(2).expect("the wrapper ran twice, there");
+                assert_eq!(
+                    second.lines().collect::<Vec<_>>(),
+                    [
+                        "run",
+                        "--profile",
+                        "work",
+                        "--",
+                        "fixture-resume",
+                        "resumed",
+                        "two words",
+                        "a'\"b",
+                        "$(echo unexpected)",
+                        ""
+                    ]
+                );
+                // The folder it asked for is its own word: it starts where the wrapper did.
+                assert!(fs::read(s.root.join("resumed")).unwrap().starts_with(granted.as_os_str().as_encoded_bytes()));
+            });
+        }
+    });
+}
+
+#[test]
 fn restart_preserves_the_program_and_stop_restores_a_first_process() {
     if !can_resume() {
         return;
