@@ -96,6 +96,22 @@ pub(crate) fn resume_process(pid: u32) -> ProcessState {
     })
 }
 
+/// Whether the system confines this process.
+#[cfg(target_os = "macos")]
+pub(crate) fn sandboxed(pid: u32) -> bool {
+    unsafe extern "C" {
+        fn sandbox_check(pid: libc::pid_t, operation: *const libc::c_char, kind: libc::c_int, ...) -> libc::c_int;
+    }
+    i32::try_from(pid).is_ok_and(|pid| unsafe { sandbox_check(pid, std::ptr::null(), 0) } == 1)
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn sandboxed(pid: u32) -> bool {
+    std::fs::read_to_string(format!("/proc/{pid}/status")).is_ok_and(|status| {
+        status.lines().filter_map(|l| l.split_once(':')).any(|(key, value)| matches!(key, "NoNewPrivs" | "Seccomp") && value.trim() != "0")
+    })
+}
+
 pub(crate) fn resume_shell(shell: &[String], helper: &Path, file: &Path, first: bool) -> Option<Vec<String>> {
     let exe = shell.first()?;
     let name = Path::new(exe).file_name()?.to_str()?;

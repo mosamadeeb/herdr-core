@@ -102,6 +102,11 @@ pub fn about(pid: i32) -> Option<Foreground> {
     Some(Foreground { pid, name, argv, cwd })
 }
 
+/// A process's own command line and folder, as the system has them.
+pub(crate) fn command(pid: i32) -> Option<(Vec<String>, String)> {
+    about(pid).map(|p| (p.argv, p.cwd))
+}
+
 #[cfg(target_os = "linux")]
 pub(crate) fn process_cwd(pid: i32) -> Option<String> {
     Some(std::fs::read_link(format!("/proc/{pid}/cwd")).ok()?.display().to_string())
