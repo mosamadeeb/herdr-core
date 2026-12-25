@@ -241,3 +241,25 @@ fn viewers_never_see_the_scrolling_and_a_persons_key_wins() {
     v.shows("keys=x");
     assert!(v.text().contains("line 050"), "the view was restored first:\n{}", v.text());
 }
+
+#[test]
+fn a_long_read_of_a_slow_app_lets_a_persons_key_through_at_once() {
+    let s = session();
+    let t = app(&s, &["--lines", "2000", "--slow", "30"]);
+    let mut v = Viewer::attach(&s, &t, 40, 12, json!({}));
+    v.shows("line 2000");
+    let reader = {
+        let mut cmd = s.cmd();
+        cmd.args(["--json", "read", &t, "--lines", "3000"]);
+        std::thread::spawn(move || cmd.output().unwrap())
+    };
+    std::thread::sleep(std::time::Duration::from_secs(4));
+    let typed = std::time::Instant::now();
+    v.typed(b"x");
+    reader.join().unwrap();
+    assert!(typed.elapsed() < std::time::Duration::from_secs(1), "held for {:?}", typed.elapsed());
+    // The steps back come first, then the key: about as long as the way up took.
+    wait_until("the key went in", || screen(&s, &t).contains("keys=x"));
+    assert!(typed.elapsed() < std::time::Duration::from_secs(6), "it went in after {:?}", typed.elapsed());
+    assert!(screen(&s, &t).contains("line 2000"), "left scrolled up:\n{}", screen(&s, &t));
+}

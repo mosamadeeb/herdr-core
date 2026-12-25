@@ -244,7 +244,7 @@ impl Core {
                     // did nothing; above it, it moved the view down: undo only that.
                     // A screen that never settles can't be judged: leave it.
                     let short = Instant::now() + MAX_PACE * 2;
-                    if self.quiet_page(id, short).await.is_some_and(|now| !similar(&now, &initial)) {
+                    if self.quiet_page(id, short, false).await.is_some_and(|now| !similar(&now, &initial)) {
                         self.undo_probe(id).await;
                     }
                     return None;
@@ -275,7 +275,7 @@ impl Core {
                     // A slow redraw looks like the top: believe it after two quiet
                     // steps and then a quiet second (wheel events may still be queued).
                     Merge::Unchanged if step_over && still => {
-                        let Some(last) = self.quiet_page(id, deadline).await else {
+                        let Some(last) = self.quiet_page(id, deadline, false).await else {
                             valid = false;
                             break 'scroll;
                         };
@@ -306,7 +306,7 @@ impl Core {
     /// The probe moved a view someone scrolled up: one notch back, then let it draw.
     async fn undo_probe(&self, id: u32) {
         self.wheel(id, true, 1);
-        let _ = self.quiet_page(id, Instant::now() + MAX_PACE * 2).await;
+        let _ = self.quiet_page(id, Instant::now() + MAX_PACE * 2, false).await;
     }
 
     fn wheel(&self, id: u32, up: bool, notches: usize) {
@@ -357,6 +357,7 @@ impl Core {
     ) -> Option<(Vec<String>, bool)> {
         let seen = self.lock().output_seq.get(&id).copied();
         let mut measured = false;
+        let mut settle = SETTLE;
         loop {
             tokio::time::sleep(Duration::from_millis(5)).await;
             if Instant::now() >= deadline || (stoppable && self.interrupted(id)) {
@@ -365,11 +366,14 @@ impl Core {
             let (printed, quiet) = {
                 let st = self.lock();
                 let sync = st.screens.get(&id).is_some_and(|s| s.dec_mode(2026));
-                let quiet = st.last_output.get(&id).is_none_or(|t| t.elapsed() >= SETTLE) && !sync;
+                let quiet = st.last_output.get(&id).is_none_or(|t| t.elapsed() >= settle) && !sync;
                 (st.output_seq.get(&id).copied() != seen, quiet)
             };
             if printed && !measured {
                 measured = true;
+                // It draws each notch on its own: sent before the last one is drawn, the
+                // next step only queues, and all of it is ahead of the way back.
+                settle = settle.max(started.elapsed() * 3 / 2).min(MAX_PACE);
                 *pace = (*pace).max(started.elapsed() * 3).min(MAX_PACE);
             }
             let over = started.elapsed() >= *pace;
@@ -381,35 +385,40 @@ impl Core {
 
     /// The screen once a whole `MAX_PACE` passed with nothing printed: every
     /// queued wheel step has been drawn.
-    async fn quiet_page(&self, id: u32, deadline: Instant) -> Option<Vec<String>> {
+    async fn quiet_page(&self, id: u32, deadline: Instant, stoppable: bool) -> Option<Vec<String>> {
         loop {
             let mut quiet = MAX_PACE;
-            if let (rows, true) = self.next_page(id, Instant::now(), &mut quiet, deadline, false).await? {
+            if let (rows, true) = self.next_page(id, Instant::now(), &mut quiet, deadline, stoppable).await? {
                 return Some(rows);
             }
         }
     }
 
     /// Scrolls down until the screen matches where it started. A slow app gets
-    /// as long as its `steps` queued wheel steps take at its pace.
+    /// as long as its `steps` queued wheel steps take at its pace. A person's key
+    /// ends the wait: the steps back are ahead of it in the app's input already.
     async fn put_back(&self, id: u32, initial: &[String], pace: &mut Duration, steps: usize) -> bool {
         let deadline = Instant::now() + RESTORE_MAX.max(*pace * steps as u32 + MAX_PACE);
+        let mut previous: Option<Vec<String>> = None;
         loop {
-            let Some((rows, over)) = self.next_page(id, Instant::now(), pace, deadline, false).await else {
+            let Some((rows, over)) = self.next_page(id, Instant::now(), pace, deadline, true).await else {
                 return false;
             };
             if similar(&rows, initial) {
                 // A slow app may still have wheel events queued: believe it once
                 // a whole second passed with nothing printed.
-                match self.quiet_page(id, deadline).await {
+                match self.quiet_page(id, deadline, true).await {
                     Some(rows) if similar(&rows, initial) => return true,
                     Some(_) => continue,
                     None => return false,
                 }
             }
-            if over {
+            // Only once it stands still: an app still working through the steps
+            // back would get more and more of them, and take minutes.
+            if over && previous.as_ref().is_some_and(|p| similar(p, &rows)) {
                 self.wheel(id, false, (initial.len() / 2).max(1));
             }
+            previous = Some(rows);
         }
     }
 }
