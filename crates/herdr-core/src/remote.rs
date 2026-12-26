@@ -381,19 +381,26 @@ async fn hold(core: &Arc<Core>, m: &Machine, mut d: crate::machines::Dialed) {
             }
         }
     });
-    // ssh's own messages must not fill its pipe.
-    let mut stderr = d.stderr;
-    let drain = tokio::spawn(async move { tokio::io::copy(&mut stderr, &mut tokio::io::sink()).await });
     // It sends heartbeats: a machine silent this long is stuck, not quiet.
     let silence = crate::config::load(&core.paths.config).unwrap_or_default().machine_timeout()
         + crate::server::heartbeat_every();
     // Silence is no bytes at all: a big frame on a slow link keeps flowing.
     let heard = wire::Heard::default();
     let mut stdout = heard.watch(&mut d.stdout);
+    // ssh's own messages must not fill its pipe. WS: whatever comes there is a
+    // sign of life too: a `via` program whose line outlasts a gap says so.
+    let (mut stderr, mut sink) = (heard.watch(&mut d.stderr), tokio::io::sink());
+    let drain = tokio::io::copy(&mut stderr, &mut sink);
+    tokio::pin!(drain);
+    let mut drained = false;
     let mut sends = crate::server::Sends::default();
     loop {
         let (channel, kind, payload) = tokio::select! {
             () = &mut refresh => break,
+            _ = &mut drain, if !drained => {
+                drained = true;
+                continue;
+            }
             frame = wire::read_frame(&mut stdout) => match frame {
                 Ok(Some(frame)) => frame,
                 _ => break,
@@ -456,7 +463,6 @@ async fn hold(core: &Arc<Core>, m: &Machine, mut d: crate::machines::Dialed) {
         }
     }
     writer.abort();
-    drain.abort();
     // No longer the line to use, before anyone waiting hears it is lost (a
     // retry must not pick this dead line up again).
     {

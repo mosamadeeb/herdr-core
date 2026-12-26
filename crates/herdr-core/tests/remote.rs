@@ -238,6 +238,48 @@ fn a_frozen_machine_never_freezes_hc() {
     wait_until("back once it answers again", || state(&s) == "connected");
 }
 
+/// WS: a `via` program, or ssh's, that keeps its line over a gap says so on stderr.
+#[test]
+fn signs_of_life_on_stderr_keep_a_silent_machine() {
+    let mut rohan = Session::new();
+    rohan.env.push(("HC_HEARTBEAT_MS".into(), "200".into()));
+    let pid = rohan.json(&["server", "status"])["pid"].as_i64().unwrap() as i32;
+    let mut s = Session::new();
+    let (var, fake) = fake_ssh(&s, &[("rohan", &rohan)]);
+    let (alive, quiet) = (s.root.join("alive-ssh"), s.root.join("quiet"));
+    // At most ten seconds, whatever happens to the test.
+    let beat = format!("for i in $(seq 33); do [ -e {} ] && exit; sleep 0.3; echo; done", quiet.display());
+    std::fs::write(&alive, format!("#!/bin/sh\n({beat}) >&2 </dev/null &\nexec {fake} \"$@\"\n")).unwrap();
+    std::fs::set_permissions(&alive, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    s.env.push((var, alive.display().to_string()));
+    s.env.extend([("HC_RECONNECT_MS", "200"), ("HC_HEARTBEAT_MS", "200")].map(|(k, v)| (k.into(), v.into())));
+    let config = s.root.join("config/herdr-core/config.toml");
+    std::fs::create_dir_all(config.parent().unwrap()).unwrap();
+    std::fs::write(config, "machine_timeout = 1\n").unwrap();
+    s.json(&["machine", "add", "rohan"]);
+    let state = |s: &Session| s.json(&["machine", "ls"])["machines"][0]["state"].clone();
+    wait_until("connected", || state(&s) == "connected");
+
+    unsafe { libc::kill(pid, libc::SIGSTOP) };
+    let started = std::time::Instant::now();
+    let mut lost = false;
+    while started.elapsed() < std::time::Duration::from_secs(3) {
+        lost |= state(&s) != "connected";
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    // Without them it is given up, as ever.
+    std::fs::write(quiet, "").unwrap();
+    let begun = std::time::Instant::now();
+    while state(&s) == "connected" && begun.elapsed() < std::time::Duration::from_secs(5) {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let after = state(&s);
+    unsafe { libc::kill(pid, libc::SIGCONT) };
+    assert!(!lost, "given up after 1.2 s of silence, though its way was alive");
+    assert_ne!(after, "connected", "nothing says any more that it lives");
+    wait_until("back once it answers again", || state(&s) == "connected");
+}
+
 #[test]
 fn a_big_answer_on_a_slow_link_is_not_mistaken_for_a_frozen_machine() {
     let mut rohan = Session::new();

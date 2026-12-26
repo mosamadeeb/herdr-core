@@ -79,7 +79,14 @@ impl Heard {
         Watched { inner, heard: self }
     }
 
-    /// Returns once nothing came for `quiet`.
+    fn now(&self) {
+        let ms = self.since.elapsed().as_millis() as u64;
+        self.ms.store(ms, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// Returns once nothing came for `quiet`. WS: a wait that ends much later
+    /// than asked was slept through (a phone froze this process): nothing
+    /// could come meanwhile, so the count begins anew.
     pub async fn silent_for(&self, quiet: std::time::Duration) {
         loop {
             let ms = self.ms.load(std::sync::atomic::Ordering::Relaxed);
@@ -88,6 +95,9 @@ impl Heard {
                 return;
             }
             tokio::time::sleep_until(until).await;
+            if until.elapsed() > quiet / 4 {
+                self.now();
+            }
         }
     }
 }
@@ -106,8 +116,7 @@ impl<R: AsyncRead + Unpin> AsyncRead for Watched<'_, R> {
         let before = buf.filled().len();
         let polled = std::pin::Pin::new(&mut *self.inner).poll_read(cx, buf);
         if buf.filled().len() > before {
-            let ms = self.heard.since.elapsed().as_millis() as u64;
-            self.heard.ms.store(ms, std::sync::atomic::Ordering::Relaxed);
+            self.heard.now();
         }
         polled
     }
@@ -344,6 +353,23 @@ impl Outbox {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn time_slept_through_is_not_silence() {
+        use std::time::{Duration, Instant};
+        let (heard, started) = (Heard::default(), Instant::now());
+        let waits = async {
+            heard.silent_for(Duration::from_millis(200)).await;
+            started.elapsed()
+        };
+        // The whole process stands still from 100 to 500 ms.
+        let sleeps = async {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            std::thread::sleep(Duration::from_millis(400));
+        };
+        let (waited, ()) = tokio::join!(waits, sleeps);
+        assert!(waited >= Duration::from_millis(690), "given up after {waited:?}");
+    }
 
     #[test]
     fn resize_replaces_stalled_and_partially_sent_paints_atomically() {
