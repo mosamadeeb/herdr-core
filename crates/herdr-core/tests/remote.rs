@@ -280,6 +280,34 @@ fn signs_of_life_on_stderr_keep_a_silent_machine() {
     wait_until("back once it answers again", || state(&s) == "connected");
 }
 
+/// WS: over a long gap the questions a core asks by itself would pile up, and their answers come before all else.
+#[test]
+fn nothing_is_asked_twice_while_nobody_answers() {
+    let rohan = Session::new();
+    let pid = rohan.json(&["server", "status"])["pid"].as_i64().unwrap() as i32;
+    let mut s = Session::new();
+    let (var, fake) = fake_ssh(&s, &[("rohan", &rohan)]);
+    let (records, said) = (s.root.join("records-ssh"), s.root.join("said"));
+    std::fs::write(&records, format!("#!/bin/sh\ntee -a {} | {fake} \"$@\"\n", said.display())).unwrap();
+    std::fs::set_permissions(&records, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    s.env.push((var, records.display().to_string()));
+    s.json(&["machine", "add", "rohan"]);
+    let asked = || {
+        let all = std::fs::read(&said).unwrap_or_default();
+        let count = |what: &str| all.windows(what.len()).filter(|w| *w == what.as_bytes()).count();
+        (count("server.status"), count("$/cancelRequest"))
+    };
+    wait_until("asked again, while it answers", || asked().0 >= 2);
+    unsafe { libc::kill(pid, libc::SIGSTOP) };
+    let before = asked();
+    // Two seconds for an answer and three until the next question: it used to be two of each by then.
+    std::thread::sleep(std::time::Duration::from_millis(8500));
+    let after = asked();
+    unsafe { libc::kill(pid, libc::SIGCONT) };
+    assert!(after.0 <= before.0 + 1 && after.1 == before.1, "{before:?}, then {after:?}");
+    wait_until("asked again, once it answers", || asked().0 >= after.0 + 2);
+}
+
 #[test]
 fn a_big_answer_on_a_slow_link_is_not_mistaken_for_a_frozen_machine() {
     let mut rohan = Session::new();

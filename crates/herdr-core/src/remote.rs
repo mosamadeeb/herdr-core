@@ -344,7 +344,10 @@ async fn supervise(core: Arc<Core>, id: String) {
 
 async fn refresh_status(core: &Arc<Core>, m: &Machine, line: &Arc<Line>) {
     loop {
-        if let Ok(status) = line.call(&m.name, "server.status", json!({}), Duration::from_secs(2)).await {
+        // WS: one question at a time, for as long as the line lasts (`hold`
+        // gives up a silent one). Unanswered ones would pile up over a gap,
+        // and their answers would hold up what a person waits for after it.
+        if let Ok(status) = line.call(&m.name, "server.status", json!({}), Duration::from_secs(86_400)).await {
             let mut st = core.lock();
             let Some(saved) = st.machines.iter_mut().find(|saved| saved.id == m.id) else { return };
             saved.keeps_running_after_logout = status["keeps_running_after_logout"].as_bool();
