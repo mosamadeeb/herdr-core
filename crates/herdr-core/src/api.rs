@@ -206,7 +206,12 @@ async fn hello(core: Ctx<'_>, p: HelloParams) -> Result<HelloResult, RpcError> {
         core: core.info.clone(),
         framed: p.framed,
         methods: METHOD_NAMES.iter().map(|m| m.to_string()).collect(),
-        features: FEATURES.iter().map(|f| f.to_string()).collect(),
+        features: FEATURES
+            .iter()
+            .copied()
+            .chain(crate::sandboxed::refused(&core).then_some("refuses_sandboxed"))
+            .map(Into::into)
+            .collect(),
         login_session: core.login_session,
         keeps_running_after_logout,
         logout_linger_user,

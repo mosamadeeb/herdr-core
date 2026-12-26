@@ -375,5 +375,8 @@ paths start at your current folder. Prefer explicit paths for remote work.
   every terminal. Tests need their own `HC_SESSION` and scratch XDG paths.
 - Errors are `{error: {kind, message, hint}}` on stderr. Exit codes include
   3 not_found, 7 needs_target, 9 blocked, 10 status_mismatch, 11 finished.
+- `sandboxed`: you run in a sandbox and core does not. You may list, get and
+  wait for terminals and read, label and keep your own; nothing else. Don't
+  look for a way around it: tell the person.
 - Codex must run with `--no-daemon` (including templates), or its commands
   execute outside hc.

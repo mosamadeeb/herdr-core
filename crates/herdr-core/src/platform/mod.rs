@@ -14,6 +14,10 @@ pub use unix::*;
 mod unix_resume;
 #[cfg(unix)]
 pub(crate) use unix_resume::*;
+#[cfg(unix)]
+mod unix_caller;
+#[cfg(unix)]
+pub(crate) use unix_caller::{caller, reader_caller};
 #[cfg(windows)]
 mod windows_resume;
 #[cfg(windows)]
@@ -28,6 +32,16 @@ pub(crate) struct ResumeProcess {
 pub(crate) enum ProcessState {
     Alive(ResumeProcess),
     Gone,
+    Unknown,
+}
+
+/// Who is at the other end of a socket.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Caller {
+    Free,
+    /// Its process number.
+    Sandboxed(u32),
+    /// It ended before one could ask, or the system doesn't say.
     Unknown,
 }
 
@@ -91,6 +105,7 @@ const CORE_INPUTS: &[&str] = &[
     "HC_READY_MS",
     "HC_RECONNECT_MS",
     "HC_RETAIN_MS",
+    "HC_SANDBOX_GUARD",
     "HC_SETTLE_MS",
     "HC_SPAWN_MS",
     "HC_SSH",

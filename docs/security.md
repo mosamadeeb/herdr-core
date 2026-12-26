@@ -24,6 +24,13 @@ Keep custom socket paths in directories only your account can enter.
 There is no separate API password or per-client permission check.
 Other programs running as your account are part of the trust boundary.
 
+A program in a sandbox (Seatbelt on macOS; on Linux one with seccomp or no_new_privs) is not.
+Many sandboxes leave Unix sockets open; on macOS all do that allow the network.
+Core asks the system about the process that connected. If it is confined and core is not, or if it is gone already,
+it may list, get and wait for terminals and read, label and keep the one it runs in; everything else answers `sandboxed`.
+Status a program reports in its own terminal needs no connection and works as before.
+`sandboxed_programs = "allow"` in config.toml lifts this. Holders accept no confined process in any case.
+
 On Windows, core uses named pipes. Their access rules allow the current account and SYSTEM.
 The integrity label prevents a lower-integrity process from controlling an elevated core.
 State files use the filesystem's directory permissions; core does not install a separate Windows state-directory ACL.

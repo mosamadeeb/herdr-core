@@ -62,6 +62,8 @@ on its own (no notes to parent agents, no <hc> tags on messages).
 shell = ["nu"] overrides the shell for new terminals and keep recovery.
 draft_wait = 60: seconds a draft holds sends and notes after your last key;
 0 keeps only the quiet pause. Changes apply to the next delivery.
+sandboxed_programs = "allow": a program in a sandbox may use all of hc, which
+reaches outside of that sandbox (default: only ls, get, wait and its own terminal).
 
 Examples
   hc run --on vps "cd app && npm test"     like ssh, in a terminal that stays

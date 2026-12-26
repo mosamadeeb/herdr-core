@@ -31,6 +31,8 @@ pub struct Config {
     pub restore_screen: Option<bool>,
     /// Where the core listens (default under $XDG_RUNTIME_DIR). `HC_SOCKET` wins.
     pub socket: Option<String>,
+    /// "allow": a program in a sandbox may use the whole API, which reaches outside of that sandbox (default: refused).
+    pub sandboxed_programs: Option<String>,
     /// Seconds another machine gets to answer a call (a wait gets its own
     /// timeout on top), and to send anything at all before its line is
     /// given up and dialed again (default 30).

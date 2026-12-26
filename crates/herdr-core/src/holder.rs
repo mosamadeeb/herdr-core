@@ -123,6 +123,10 @@ pub fn run(socket: std::path::PathBuf) -> io::Result<()> {
     for stream in listener.incoming() {
         let holder = holder.clone();
         let stream = stream?;
+        // Only a core has business here, and none of ours is in a sandbox that we aren't in.
+        if !platform::sandboxed(std::process::id()) && platform::caller(&stream) != platform::Caller::Free {
+            continue;
+        }
         std::thread::spawn(move || {
             if let Err(e) = holder.serve(stream) {
                 let _ = writeln!(io::stderr(), "holder: core connection: {e}");

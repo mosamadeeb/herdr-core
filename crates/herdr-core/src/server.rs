@@ -176,6 +176,7 @@ fn hostname() -> String {
 /// A connection starts in plain mode (one JSON-RPC message per line);
 /// a successful `hello` with `framed: true` switches it to frames.
 async fn connection(core: Arc<Core>, read: platform::AsyncRead, mut write: Writer) -> io::Result<()> {
+    let boxed = crate::sandboxed::boxed(&core, platform::reader_caller(&read));
     let mut read = BufReader::new(read);
     let mut line = String::new();
     let plain = std::sync::Mutex::new(None);
@@ -194,7 +195,7 @@ async fn connection(core: Arc<Core>, read: platform::AsyncRead, mut write: Write
         if line.trim().is_empty() {
             continue;
         }
-        let handling = handle(&core, None, Some(&plain), line.as_bytes());
+        let handling = handle(&core, None, Some(&plain), boxed.as_ref(), line.as_bytes());
         // An exec ends when its caller goes away.
         let method = serde_json::from_str::<Value>(&line).ok().and_then(|r| r["method"].as_str().map(String::from));
         let handled = match method.as_deref() {
@@ -394,7 +395,8 @@ async fn read_frames(core: &Arc<Core>, conn: &Arc<Conn>, read: &mut Reader) -> i
                 let pending = crate::api::begin_read(conn, &request);
                 let (core, conn) = (core.clone(), conn.clone());
                 let call = async move {
-                    let handled = SEND_CANCELLED.scope(cancelled, handle(&core, Some(&conn), None, &payload)).await;
+                    let handled =
+                        SEND_CANCELLED.scope(cancelled, handle(&core, Some(&conn), None, None, &payload)).await;
                     drop(pending);
                     if let Some(reply) = &handled.reply {
                         conn.with(|out| {
@@ -508,6 +510,8 @@ async fn handle(
     core: &Arc<Core>,
     conn: Option<&Arc<Conn>>,
     plain: Option<&std::sync::Mutex<Option<api::PlainSub>>>,
+    // Only a plain connection: one in a sandbox never becomes framed.
+    boxed: Option<&crate::sandboxed::Boxed>,
     message: &[u8],
 ) -> Handled {
     let reply = |reply| Handled { reply: Some(reply), framed: false, stop: false };
@@ -519,6 +523,9 @@ async fn handle(
         let err = RpcError::invalid_request("missing method");
         return reply(rpc::response(request["id"].clone(), Err(err)));
     };
+    if let Some(Err(err)) = boxed.map(|b| b.check(core, method, &request["params"])) {
+        return reply(rpc::response(request["id"].clone(), Err(err)));
+    }
     let call = api::Call { core, conn, plain };
     let params = crate::remote::from_peer(core, conn, request["params"].clone());
     let result = match crate::remote::route(core, method, &params) {

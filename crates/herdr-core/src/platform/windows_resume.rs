@@ -149,6 +149,14 @@ fn quoted(path: &Path) -> Option<String> {
     Some(value)
 }
 
+pub(crate) fn caller(_stream: &super::Stream) -> super::Caller {
+    super::Caller::Free
+}
+
+pub(crate) fn reader_caller(_read: &super::AsyncRead) -> super::Caller {
+    super::Caller::Free
+}
+
 pub(crate) fn sandboxed(_pid: u32) -> bool {
     false
 }
